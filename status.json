@@ -1,14 +1,14 @@
 {
- "checkedAt": "2026-12-11T15:18:46.064Z",
+ "checkedAt": "2026-12-12T09:42:35.670Z",
  "verifiedAt": "2026-11-27T10:01:05.765Z",
  "lines": {
   "D1": {
    "state": "ok",
-   "lastCompared": "2026-12-11T15:18:46.064Z"
+   "lastCompared": "2026-12-12T09:42:35.670Z"
   },
   "D2": {
    "state": "ok",
-   "lastCompared": "2026-12-11T15:18:46.064Z"
+   "lastCompared": "2026-12-12T09:42:35.670Z"
   },
   "D3": {
    "state": "unknown",
@@ -16,11 +16,11 @@
   },
   "D4": {
    "state": "ok",
-   "lastCompared": "2026-12-11T15:18:46.064Z"
+   "lastCompared": "2026-12-12T09:42:35.670Z"
   },
   "D5E": {
    "state": "ok",
-   "lastCompared": "2026-12-11T15:18:46.064Z"
+   "lastCompared": "2026-12-12T09:42:35.670Z"
   }
  }
 }
