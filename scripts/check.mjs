@@ -29,8 +29,9 @@ const within = (promise) => {
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 };
 
-// The second parser must still be able to read every page.
-const onPage = (url, html) => {
+// The second parser must still be able to read every HTML stop page.
+const onPage = (url, html, page) => {
+  if (page?.fromApi) return;
   try {
     parseSecond(html);
   } catch (err) {

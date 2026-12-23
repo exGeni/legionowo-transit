@@ -102,14 +102,17 @@ describe('stop links on a line page', () => {
   });
 
   it('recognises a line page that links to the city transport portal API', () => {
-    const html = `<div id="Main-11"><h1>DKM Legionowo: D3</h1>
-      <div class="rozklad-linii" data-linia="D3">
-        <p><a href="https://aplikacja.legionowo.pl/airly/rozklady#d3-os-bukowiec">Rozkład jazdy linii D3</a></p>
-      </div></div>`;
-    expect(parseApiLink(html)).toEqual({
+    const wrap = (href: string) => `<div id="Main-11"><h1>DKM Legionowo: D3</h1>
+      <div class="rozklad-linii" data-linia="D3"><p><a href="${href}">Rozkład jazdy linii D3</a></p></div></div>`;
+    expect(parseApiLink(wrap('https://aplikacja.legionowo.pl/airly/rozklady#d3-os-bukowiec'))).toEqual({
       appUrl: 'https://aplikacja.legionowo.pl/airly/rozklady',
       apiBase: 'https://aplikacja.legionowo.pl/airly/api/transport/',
     });
     expect(parseApiLink('<html><body><h1>Przerwa techniczna</h1></body></html>')).toBeNull();
+    // Rejects arbitrary subdomains, non-HTTPS, other paths, and embedded credentials.
+    expect(parseApiLink(wrap('https://evil.legionowo.pl/airly/rozklady#d3'))).toBeNull();
+    expect(parseApiLink(wrap('http://aplikacja.legionowo.pl/airly/rozklady#d3'))).toBeNull();
+    expect(parseApiLink(wrap('https://aplikacja.legionowo.pl/other/path#d3'))).toBeNull();
+    expect(parseApiLink(wrap('https://user:pass@aplikacja.legionowo.pl/airly/rozklady#d3'))).toBeNull();
   });
 });

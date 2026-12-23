@@ -91,8 +91,10 @@ export function parseApiLink(html) {
   const href = $('div.rozklad-linii a[href]').first().attr('href');
   if (!href) return null;
   const url = URL.parse(href, SITE);
-  if (!url || !url.hostname.endsWith('.legionowo.pl')) return null;
-  url.protocol = 'https:';
+  if (!url || url.origin !== 'https://aplikacja.legionowo.pl' || url.pathname !== '/airly/rozklady'
+    || url.username || url.password) {
+    return null;
+  }
   url.hash = '';
   url.search = '';
   return { appUrl: url.href, apiBase: new URL('api/transport/', url).href };

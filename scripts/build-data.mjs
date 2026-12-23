@@ -40,6 +40,7 @@ const timesOf = (page) =>
 
 const collected = await collectAll({
   onPage: (url, html, a) => {
+    if (a?.fromApi) return;
     let b;
     try {
       b = parseB(html);
