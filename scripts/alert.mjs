@@ -6,7 +6,7 @@ import { planAlerts } from './lib/alerts.mjs';
 
 const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' });
-const open = JSON.parse(gh('issue', 'list', '--state', 'open', '--author', 'app/github-actions',
+const open = JSON.parse(gh('issue', 'list', '--state', 'open', '--author', 'github-actions[bot]',
   '--limit', '100', '--json', 'number,title'));
 
 for (const a of planAlerts(open, report)) {
@@ -14,5 +14,5 @@ for (const a of planAlerts(open, report)) {
   else if (a.do === 'update') {
     gh('issue', 'edit', String(a.number), '--title', a.title);
     gh('issue', 'comment', String(a.number), '--body', a.body);
-  } else gh('issue', 'close', String(a.number), '--comment', 'The city site matches the published timetable again.');
+  } else gh('issue', 'close', String(a.number), '--comment', a.comment ?? 'The city site matches the published timetable again.');
 }

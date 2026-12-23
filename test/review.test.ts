@@ -93,4 +93,14 @@ describe('defects found in review stay fixed', () => {
     expect(planAlerts([{ number: 1, title: 'Timetable D1: cannot be compared' }], report)[0]).toMatchObject({ do: 'update', number: 1 });
     expect(planAlerts([{ number: 2, title: 'Timetable D2: changed' }], [])).toEqual([{ do: 'close', number: 2 }]);
   });
+
+  it('closes all duplicate open issues on recovery and deduplicates while active', () => {
+    const dups = [
+      { number: 10, title: 'Timetable D3: cannot be compared' },
+      { number: 9, title: 'Timetable D3: cannot be compared' },
+    ];
+    expect(planAlerts(dups, [])).toEqual([{ do: 'close', number: 10 }, { do: 'close', number: 9 }]);
+    expect(planAlerts(dups, [{ line: 'D3', title: 'Timetable D3: cannot be compared', body: 'b' }]))
+      .toEqual([{ do: 'close', number: 9, comment: 'Duplicate of #10.' }]);
+  });
 });

@@ -4,7 +4,7 @@ import { parseStopPage as parseA } from '../scripts/lib/parse-a.mjs';
 // @ts-expect-error plain JavaScript module
 import { parseStopPage as parseB } from '../scripts/lib/parse-b.mjs';
 // @ts-expect-error plain JavaScript module
-import { parseLinePage } from '../scripts/lib/site.mjs';
+import { parseApiLink, parseLinePage } from '../scripts/lib/site.mjs';
 
 // Cut-down copies of the city's markup. The side list has its own "kierunek:", which
 // must never be read as the headsign of the timetable.
@@ -99,5 +99,17 @@ describe('stop links on a line page', () => {
         { name: 'Mickiewicza 01', url: null },
       ],
     }]);
+  });
+
+  it('recognises a line page that links to the city transport portal API', () => {
+    const html = `<div id="Main-11"><h1>DKM Legionowo: D3</h1>
+      <div class="rozklad-linii" data-linia="D3">
+        <p><a href="https://aplikacja.legionowo.pl/airly/rozklady#d3-os-bukowiec">Rozkład jazdy linii D3</a></p>
+      </div></div>`;
+    expect(parseApiLink(html)).toEqual({
+      appUrl: 'https://aplikacja.legionowo.pl/airly/rozklady',
+      apiBase: 'https://aplikacja.legionowo.pl/airly/api/transport/',
+    });
+    expect(parseApiLink('<html><body><h1>Przerwa techniczna</h1></body></html>')).toBeNull();
   });
 });
