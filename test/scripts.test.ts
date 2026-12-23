@@ -158,3 +158,57 @@ describe('routing the unmapped parts (scripts/route.mjs)', () => {
     expect(gap.stderr).toContain('no map point for unplaced');
   });
 });
+
+describe('alerting via GitHub issues (scripts/alert.mjs)', () => {
+  it('queries open bot issues with github-actions[bot] so duplicates are not created', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'alert-'));
+    dirs.push(dir);
+    const logFile = join(dir, 'gh-calls.json');
+    writeFileSync(logFile, '[]');
+    const reportFile = join(dir, 'report.json');
+    writeFileSync(reportFile, JSON.stringify([
+      { line: 'D3', title: 'Timetable D3: cannot be compared', body: 'detail' },
+    ]));
+    const stub = join(dir, 'stub-gh.mjs');
+    writeFileSync(stub, `
+      import { registerHooks } from 'node:module';
+      registerHooks({
+        load(url, context, nextLoad) {
+          if (url === 'node:child_process') {
+            return {
+              format: 'module',
+              shortCircuit: true,
+              source: \`
+                import { readFileSync, writeFileSync } from 'node:fs';
+                export function execFileSync(cmd, args) {
+                  const logFile = \${JSON.stringify(${JSON.stringify(logFile)})};
+                  const calls = JSON.parse(readFileSync(logFile, 'utf8'));
+                  calls.push([cmd, ...args]);
+                  writeFileSync(logFile, JSON.stringify(calls));
+                  if (args[0] === 'issue' && args[1] === 'list') {
+                    const i = args.indexOf('--author');
+                    const author = i >= 0 ? args[i + 1] : '';
+                    // gh issue list --author only matches "github-actions[bot]", not "app/github-actions".
+                    return JSON.stringify(author === 'github-actions[bot]'
+                      ? [{ number: 49, title: 'Timetable D3: cannot be compared' }]
+                      : []);
+                  }
+                  return '';
+                }
+              \`,
+            };
+          }
+          return nextLoad(url, context);
+        },
+      });
+    `);
+    const result = spawnSync(process.execPath, ['--import', pathToFileURL(stub).href, resolve('scripts/alert.mjs'), reportFile], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    expect(result.status, result.stderr).toBe(0);
+    const calls: string[][] = JSON.parse(readFileSync(logFile, 'utf8'));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('github-actions[bot]');
+  });
+});

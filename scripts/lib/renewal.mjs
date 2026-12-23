@@ -39,4 +39,4 @@ export function missingHolidays({ validUntil, unconfirmed }, today) {
 
 /** Pages with departures whose "Obowiązuje od" date cannot be read. */
 export const undated = (pages) =>
-  [...pages].filter(([, p]) => !p.validFrom && !isArrivalPage(p)).map(([url]) => `${url}: no validity date`);
+  [...pages].filter(([, p]) => !p.validFrom && !p.fromApi && !isArrivalPage(p)).map(([url]) => `${url}: no validity date`);

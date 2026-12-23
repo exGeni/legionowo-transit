@@ -56,6 +56,127 @@ describe('a city page that is not a timetable', () => {
     expect(error).toBeInstanceOf(Changed);
     expect(error?.message).toContain('without a readable direction');
   });
+
+  it('reads a line migrated to the city transport API and detects changes', { timeout: 20_000 }, async () => {
+    const lineHtml = `<div class="rozklad-linii" data-linia="D3">
+      <p><a href="https://aplikacja.legionowo.pl/airly/rozklady#d3-os-bukowiec">Rozkład jazdy linii D3</a></p>
+    </div>`;
+    const apiPages = (minute: string) => ({
+      '/dkm-legionowo-d3': lineHtml,
+      '/airly/api/transport/lines/d3': JSON.stringify({
+        id: 'd3', line: 'D3', directions: [{ id: 'd3-os-bukowiec', name: 'Os. Bukowiec' }],
+      }),
+      '/airly/api/transport/directions/d3-os-bukowiec': JSON.stringify({
+        id: 'd3-os-bukowiec', name: 'Os. Bukowiec',
+        stops: [
+          { seq: 1, name: 'Os. Młodych 01', boarding: true },
+          { seq: 2, name: 'Os. Bukowiec 01', boarding: false },
+        ],
+      }),
+      '/airly/api/transport/directions/d3-os-bukowiec/stops/1/departures': JSON.stringify({
+        line: { id: 'd3', line: 'D3' },
+        direction: { id: 'd3-os-bukowiec', name: 'Os. Bukowiec' },
+        stop: { seq: 1, name: 'Os. Młodych 01' },
+        departures: {
+          DZIEN_ROBOCZY: [{ time: `05:${minute}`, afterMidnight: false, mark: null }],
+          SOBOTA: [],
+          NIEDZIELA_SWIETO: [],
+        },
+      }),
+    });
+    serve(apiPages('10'));
+    const seen: string[] = [];
+    const collected = await collectLine('D3', { onPage: (url: string) => seen.push(url) });
+    expect(collected.directions).toEqual([{
+      headsign: 'Os. Bukowiec',
+      stops: [
+        { name: 'Os. Młodych 01', url: 'https://aplikacja.legionowo.pl/airly/rozklady#d3-os-bukowiec/1' },
+        { name: 'Os. Bukowiec 01', url: null },
+      ],
+    }]);
+    const stopUrl = 'https://aplikacja.legionowo.pl/airly/rozklady#d3-os-bukowiec/1';
+    expect(seen).toEqual([stopUrl]);
+    expect(collected.pages.get(stopUrl)).toEqual({
+      line: 'D3', headsign: 'Os. Bukowiec', stopName: 'Os. Młodych 01',
+      validFrom: null, fromApi: true,
+      days: [{ label: 'Poniedziałek - Piątek', times: ['05:10'] }],
+    });
+
+    // When the API departs at a new minute, fingerprints differ.
+    serve(apiPages('20'));
+    const updated = await collectLine('D3', { publishedStopList: collected.prints.stopList });
+    expect(updated.prints.pages[stopUrl]).not.toBe(collected.prints.pages[stopUrl]);
+
+    // Rejects impossible times, invalid stop seq, mismatched direction/stop, and malformed departures.
+    const expectChanged = async (overrides: Record<string, string>) => {
+      serve({ ...apiPages('10'), ...overrides });
+      const err = await collectLine('D3').then(() => null, (e: Error) => e);
+      expect(err).toBeInstanceOf(Changed);
+    };
+    await expectChanged({
+      '/airly/api/transport/directions/d3-os-bukowiec/stops/1/departures': JSON.stringify({
+        line: { id: 'd3', line: 'D3' }, direction: { id: 'd3-os-bukowiec' }, stop: { seq: 1, name: 'Os. Młodych 01' },
+        departures: { DZIEN_ROBOCZY: [{ time: '24:00', afterMidnight: false, mark: null }] },
+      }),
+    });
+    await expectChanged({
+      '/airly/api/transport/directions/d3-os-bukowiec/stops/1/departures': JSON.stringify({
+        line: { id: 'd3', line: 'D3' }, direction: { id: 'd3-os-bukowiec' }, stop: { seq: 1, name: 'Os. Młodych 01' },
+        departures: { DZIEN_ROBOCZY: [{ time: '12:60', afterMidnight: false, mark: null }] },
+      }),
+    });
+    await expectChanged({
+      '/airly/api/transport/directions/d3-os-bukowiec': JSON.stringify({
+        id: 'd3-os-bukowiec', name: 'Os. Bukowiec',
+        stops: [{ seq: 0, name: 'Os. Młodych 01', boarding: true }, { seq: 2, name: 'Os. Bukowiec 01', boarding: false }],
+      }),
+    });
+    await expectChanged({
+      '/airly/api/transport/directions/d3-os-bukowiec/stops/1/departures': JSON.stringify({
+        line: { id: 'd3', line: 'D3' }, direction: { id: 'd3-os-mlodych' }, stop: { seq: 1, name: 'Os. Młodych 01' },
+        departures: { DZIEN_ROBOCZY: [{ time: '05:10', afterMidnight: false, mark: null }] },
+      }),
+    });
+    await expectChanged({
+      '/airly/api/transport/directions/d3-os-bukowiec/stops/1/departures': JSON.stringify({
+        line: { id: 'd3', line: 'D3' }, direction: { id: 'd3-os-bukowiec' }, stop: { seq: 9, name: 'Os. Młodych 01' },
+        departures: { DZIEN_ROBOCZY: [{ time: '05:10', afterMidnight: false, mark: null }] },
+      }),
+    });
+    await expectChanged({
+      '/airly/api/transport/directions/d3-os-bukowiec/stops/1/departures': JSON.stringify({
+        line: { id: 'd3', line: 'D3' }, direction: { id: 'd3-os-bukowiec' }, stop: { seq: 1, name: 'Os. Młodych 01' },
+        departures: { DZIEN_ROBOCZY: 'invalid' },
+      }),
+    });
+
+    // When one API stop fails transiently while another differs from publishedPages, report Changed.
+    const twoStopDir = JSON.stringify({
+      id: 'd3-os-bukowiec', name: 'Os. Bukowiec',
+      stops: [
+        { seq: 1, name: 'Os. Młodych 01', boarding: true },
+        { seq: 2, name: 'Orzechowa 01', boarding: true },
+        { seq: 3, name: 'Os. Bukowiec 01', boarding: false },
+      ],
+    });
+    const stop2Dep = JSON.stringify({
+      line: { id: 'd3', line: 'D3' }, direction: { id: 'd3-os-bukowiec' }, stop: { seq: 2, name: 'Orzechowa 01' },
+      departures: { DZIEN_ROBOCZY: [{ time: '05:11', afterMidnight: false, mark: null }] },
+    });
+    serve({
+      ...apiPages('10'),
+      '/airly/api/transport/directions/d3-os-bukowiec': twoStopDir,
+      '/airly/api/transport/directions/d3-os-bukowiec/stops/2/departures': stop2Dep,
+    });
+    const pubTwo = (await collectLine('D3')).prints;
+    // Stop 2 fails (404), stop 1 changed to 05:25 -> must report Changed via publishedPages.
+    serve({
+      ...apiPages('25'),
+      '/airly/api/transport/directions/d3-os-bukowiec': twoStopDir,
+    });
+    const partialChange = await collectLine('D3', { publishedPages: pubTwo.pages }).then(() => null, (e: Error) => e);
+    expect(partialChange).toBeInstanceOf(Changed);
+  });
 });
 
 describe('search', () => {
@@ -81,7 +202,8 @@ describe('renewing the timetable', () => {
 
   it('names pages with departures but no readable validity date', () => {
     const pages = new Map([['a', { validFrom: null, headsign: 'Centrum' }], ['b', { validFrom: '2026-01-02' }],
-      ['c', { validFrom: null, headsign: 'Przystanek końcowy' }]]);
+      ['c', { validFrom: null, headsign: 'Przystanek końcowy' }],
+      ['d', { validFrom: null, fromApi: true, headsign: 'Os. Bukowiec' }]]);
     expect(undated(pages)).toEqual(['a: no validity date']);
   });
 

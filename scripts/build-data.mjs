@@ -40,6 +40,7 @@ const timesOf = (page) =>
 
 const collected = await collectAll({
   onPage: (url, html, a) => {
+    if (a?.fromApi) return;
     let b;
     try {
       b = parseB(html);
@@ -67,7 +68,7 @@ if (unreadable.length) {
 }
 // A timetable published early must not replace the one in force today.
 const early = collected.flatMap((c) =>
-  [...c.pages].filter(([, p]) => p.validFrom > today).map(([url, p]) => `${url}: valid from ${p.validFrom}`));
+  [...c.pages].filter(([, p]) => p.validFrom && p.validFrom > today).map(([url, p]) => `${url}: valid from ${p.validFrom}`));
 if (early.length) {
   console.error(early.slice(0, 5).join('\n'));
   console.error(`\n${early.length} page(s) are not in force yet; nothing written.`);

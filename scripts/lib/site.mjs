@@ -84,3 +84,18 @@ export function parseLinePage(html) {
   if (directions.some((d) => !d.headsign)) throw new Error('line page: a stop list without a readable direction');
   return directions;
 }
+
+/** When a line page has moved to the city's transport portal, returns its app and API URLs. */
+export function parseApiLink(html) {
+  const $ = cheerio.load(html);
+  const href = $('div.rozklad-linii a[href]').first().attr('href');
+  if (!href) return null;
+  const url = URL.parse(href, SITE);
+  if (!url || url.origin !== 'https://aplikacja.legionowo.pl' || url.pathname !== '/airly/rozklady'
+    || url.username || url.password) {
+    return null;
+  }
+  url.hash = '';
+  url.search = '';
+  return { appUrl: url.href, apiBase: new URL('api/transport/', url).href };
+}

@@ -11,13 +11,22 @@ const prefix = (key) => (key === 'renewal' ? 'Timetable renewal:' : `Timetable $
 export function planAlerts(open, report) {
   const actions = [];
   for (const key of KEYS) {
-    const existing = open.find((i) => i.title.startsWith(prefix(key)));
+    const matching = open.filter((i) => i.title.startsWith(prefix(key)));
     const wanted = report.find((r) => r.line === key);
-    if (wanted && !existing) actions.push({ do: 'create', title: wanted.title, body: wanted.body });
-    // A comment notifies, a silent body edit would not: speak only when the state changes.
-    else if (wanted && existing.title !== wanted.title) {
-      actions.push({ do: 'update', number: existing.number, title: wanted.title, body: wanted.body });
-    } else if (!wanted && existing) actions.push({ do: 'close', number: existing.number });
+    if (wanted && !matching.length) {
+      actions.push({ do: 'create', title: wanted.title, body: wanted.body });
+    } else if (wanted) {
+      const [keep, ...dups] = matching;
+      // A comment notifies, a silent body edit would not: speak only when the state changes.
+      if (keep.title !== wanted.title) {
+        actions.push({ do: 'update', number: keep.number, title: wanted.title, body: wanted.body });
+      }
+      for (const dup of dups) {
+        actions.push({ do: 'close', number: dup.number, comment: `Duplicate of #${keep.number}.` });
+      }
+    } else {
+      for (const issue of matching) actions.push({ do: 'close', number: issue.number });
+    }
   }
   return actions;
 }
